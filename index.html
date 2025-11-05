@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en" class=""><head><script>window.livecodes = window.livecodes || {};</script><title>Traffic appointment </title><meta name="title" content="Traffic appointment "><meta name="description" content="Traffic signal show "><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="stylesheet" href="./style.css"><script src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" async=""></script><script type="importmap">{
+  "imports": {}
+}</script></head><body>
+
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reception - Token Management</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-database-compat.js"></script>
+
+    <!-- Custom Styles -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .serving { background-color: #dbeafe; }
+        .completed { background-color: #d1fae5; }
+        .cancelled { background-color: #fee2e2; }
+        .missed { background-color: #ffedd5; }
+        .filter-btn.active { background-color: #4f46e5; color: white; }
+        th.sortable { cursor: pointer; user-select: none;}
+        th.sortable:hover { background-color: #f9fafb; }
+        .sort-asc::after { content: ' ▲'; font-size: 0.8em; }
+        .sort-desc::after { content: ' ▼'; font-size: 0.8em; }
+        label.priority-option { border-color: #d1d5db; background-color: white; transition: all 0.2s ease-in-out; }
+        label.priority-option.selected { border-color: #4f46e5; background-color: #eef2ff; box-shadow: 0 0 0 2px #c7d2fe; }
+    </style>
+<link rel="stylesheet" href="/index.css">
+
+
+    <div class="max-w-7xl mx-auto p-4">
+        <!-- Header & Controls -->
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800">Live Token Queue</h1>
+                <p class="text-gray-500 mt-1">Manage appointments and track the live queue.</p>
+            </div>
+            <button id="new-appointment-btn" class="w-full sm:w-auto bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 order-first sm:order-last">
+                + New Appointment
+            </button>
+        </div>
+        
+        <!-- Search and Filter Controls -->
+        <div class="mb-4 p-4 bg-gray-50 rounded-lg flex flex-col sm:flex-row gap-4 items-center">
+             <input type="text" id="search-input" placeholder="Search by name or mobile..." class="block w-full sm:w-1/3 px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+             <div id="filter-buttons" class="flex flex-wrap gap-2">
+                <button class="filter-btn active px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="all">All</button>
+                <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="waiting">Waiting</button>
+                <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="serving">Serving</button>
+                <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="missed">Missed</button>
+                <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="completed">Completed</button>
+                <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="cancelled">Cancelled</button>
+             </div>
+        </div>
+
+        <!-- Live Queue Table -->
+        <div class="bg-white shadow-lg rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="p-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider sortable" data-sort="customerName">Customer</th>
+                            <th class="p-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider sortable sort-asc" data-sort="tokenNumber">Token</th>
+                            <th class="p-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
+                            <th class="p-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Mobile No.</th>
+                            <th class="p-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="queue-table-body" class="bg-white divide-y divide-gray-200">
+                        <!-- Rows will be injected by JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- New Appointment Modal -->
+    <div id="appointment-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center hidden">
+        <div class="relative mx-auto p-5 border w-full max-w-md shadow-lg rounded-md bg-white">
+            <h3 class="text-lg leading-6 font-medium text-gray-900 text-center">New Appointment</h3>
+            <form id="appointment-form" class="mt-4 space-y-4">
+                <div>
+                    <label for="customer-name" class="block text-sm font-medium text-gray-700">Customer Name</label>
+                    <input type="text" id="customer-name" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required="">
+                </div>
+                <div>
+                    <label for="mobile-number" class="block text-sm font-medium text-gray-700">Mobile Number</label>
+                    <input type="tel" id="mobile-number" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required="" pattern="\d*">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Priority</label>
+                    <div id="priority-selector" class="grid grid-cols-3 gap-2 mt-1">
+                        <label class="priority-option flex flex-col items-center justify-center text-center p-2 border rounded-md cursor-pointer">
+                            <input type="radio" name="priority" value="1" class="hidden">
+                            <span class="text-xl">⭐</span>
+                            <span class="text-xs font-medium text-gray-600">Normal</span>
+                        </label>
+                        <label class="priority-option flex flex-col items-center justify-center text-center p-2 border rounded-md cursor-pointer">
+                            <input type="radio" name="priority" value="2" class="hidden">
+                            <span class="text-xl">⭐⭐</span>
+                            <span class="text-xs font-medium text-gray-600">Mid</span>
+                        </label>
+                        <label class="priority-option flex flex-col items-center justify-center text-center p-2 border rounded-md cursor-pointer">
+                            <input type="radio" name="priority" value="3" class="hidden">
+                            <span class="text-xl">✨</span>
+                            <span class="text-xs font-medium text-gray-600">High</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-4">
+                    <button id="cancel-appointment-btn" type="button" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300">Cancel</button>
+                    <button id="save-appointment-btn" type="button" class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Add to Queue</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Edit Appointment Modal -->
+    <div id="edit-appointment-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center hidden">
+        <div class="relative mx-auto p-5 border w-full max-w-md shadow-lg rounded-md bg-white">
+            <h3 class="text-lg leading-6 font-medium text-gray-900 text-center">Edit Appointment</h3>
+            <form id="edit-appointment-form" class="mt-4 space-y-4">
+                <div>
+                    <label for="edit-customer-name" class="block text-sm font-medium text-gray-700">Customer Name</label>
+                    <input type="text" id="edit-customer-name" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required="">
+                </div>
+                <div>
+                    <label for="edit-mobile-number" class="block text-sm font-medium text-gray-700">Mobile Number</label>
+                    <input type="tel" id="edit-mobile-number" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required="" pattern="\d*">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Priority</label>
+                    <div id="edit-priority-selector" class="grid grid-cols-3 gap-2 mt-1">
+                        <label class="priority-option flex flex-col items-center justify-center text-center p-2 border rounded-md cursor-pointer">
+                            <input type="radio" name="edit-priority" value="1" class="hidden">
+                            <span class="text-xl">⭐</span>
+                            <span class="text-xs font-medium text-gray-600">Normal</span>
+                        </label>
+                        <label class="priority-option flex flex-col items-center justify-center text-center p-2 border rounded-md cursor-pointer">
+                            <input type="radio" name="edit-priority" value="2" class="hidden">
+                            <span class="text-xl">⭐⭐</span>
+                            <span class="text-xs font-medium text-gray-600">Mid</span>
+                        </label>
+                        <label class="priority-option flex flex-col items-center justify-center text-center p-2 border rounded-md cursor-pointer">
+                            <input type="radio" name="edit-priority" value="3" class="hidden">
+                            <span class="text-xl">✨</span>
+                            <span class="text-xs font-medium text-gray-600">High</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-4">
+                    <button id="cancel-edit-appointment-btn" type="button" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300">Cancel</button>
+                    <button id="update-appointment-btn" type="button" class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Update Appointment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Message Modal -->
+    <div id="message-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center hidden">
+        <div class="relative mx-auto p-5 border w-full max-w-sm shadow-lg rounded-md bg-white">
+             <h3 class="text-lg leading-6 font-medium text-gray-900 text-center">Send Message to <span id="message-recipient-name" class="font-bold"></span></h3>
+             <form id="message-form" class="mt-4">
+                <div class="mb-4">
+                    <label for="message-text" class="block text-sm font-medium text-gray-700 sr-only">Message</label>
+                    <textarea id="message-text" rows="4" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required="" placeholder="Your message..."></textarea>
+                </div>
+                <div class="flex justify-end gap-2">
+                     <button type="button" id="cancel-message-btn" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300">Cancel</button>
+                    <button type="button" id="send-message-btn" class="relative px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 flex items-center justify-center">
+                        <span id="send-message-btn-text">Send Message</span>
+                        <div id="send-message-spinner" class="hidden absolute w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    </button>
+                </div>
+             </form>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed bottom-5 right-5 bg-gray-900 text-white py-2 px-4 rounded-lg shadow-lg transition-opacity duration-300 opacity-0"></div>
+
+    <script type="module">
+        // --- STATE ---
+        let db;
+        let customers = [];
+        let currentFilter = 'all';
+        let currentSort = { key: 'tokenNumber', order: 'asc' };
+        let selectedCustomerKeyForMessage = null;
+        let selectedCustomerKeyForEdit = null;
+        const AVG_SERVICE_TIME_MS = 5 * 60 * 1000; // 5 minutes
+        let countdownIntervals = {};
+
+        // --- FIREBASE CONFIG ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyC0_DQIiyaVQllFH4pxH1Dm3r2kFXXoOgc",
+            authDomain: "navrosetailorapp.firebaseapp.com",
+            databaseURL: "https://navrosetailorapp-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "navrosetailorapp"
+        };
+
+        // --- DOM ELEMENTS ---
+        let tableBody, searchInput, filterButtons, sortHeaders;
+        let appointmentModal, appointmentForm, saveAppointmentBtn, cancelAppointmentBtn;
+        let editAppointmentModal, editAppointmentForm, editCustomerNameInput, editMobileNumberInput, updateAppointmentBtn, cancelEditAppointmentBtn;
+        let messageModal, messageForm, messageRecipientName, messageText, sendMessageBtn, cancelMessageBtn, sendMessageBtnText, sendMessageSpinner;
+        let newAppointmentBtn;
+
+        // --- UTILITY FUNCTIONS ---
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            toast.textContent = message;
+            toast.classList.toggle('bg-red-600', isError);
+            toast.classList.toggle('bg-gray-900', !isError);
+            toast.classList.remove('hidden');
+            toast.classList.remove('opacity-0');
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 3000);
+        }
+
+        function escapeHtml(unsafe) {
+            if (typeof unsafe !== 'string') return unsafe;
+            return unsafe.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+
+        function formatTime(ms) {
+            if (ms < 0) return 'Overdue';
+            const totalSeconds = Math.floor(ms / 1000);
+            const minutes = Math.floor(totalSeconds / 60);
+            const seconds = totalSeconds % 60;
+            return `${minutes}m ${seconds.toString().padStart(2, '0')}s`;
+        }
+
+        function getPriorityDisplay(level) {
+            const priorityLevel = parseInt(level, 10);
+            switch (priorityLevel) {
+                case 1: return '<span class="text-lg" title="Normal Priority">⭐</span>';
+                case 2: return '<span class="text-lg" title="Mid Priority">⭐⭐</span>';
+                case 3: return '<span class="text-lg" title="High Priority">✨</span>';
+                default: return '';
+            }
+        }
+
+        function setupPriorityOptions(containerId, radioName) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            const radios = container.querySelectorAll(`input[name="${radioName}"]`);
+            const labels = container.querySelectorAll('label.priority-option');
+
+            const updateSelection = () => {
+                labels.forEach(label => {
+                    const input = label.querySelector('input');
+                    if (input && input.checked) {
+                        label.classList.add('selected');
+                    } else {
+                        label.classList.remove('selected');
+                    }
+                });
+            };
+
+            radios.forEach(radio => {
+                radio.addEventListener('change', updateSelection);
+            });
+
+            // Allow deselecting by clicking the selected item again
+            labels.forEach(label => {
+                label.addEventListener('click', (e) => {
+                    const input = label.querySelector('input');
+                    if (input.checked) {
+                        // If it's already checked, a click on the label will trigger the change event
+                        // This timeout allows the browser to process the check, then we uncheck it.
+                        setTimeout(() => {
+                            input.checked = false;
+                            label.classList.remove('selected');
+                        }, 0);
+                    }
+                });
+            });
+        }
+
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initializeApp();
+        });
+
+        async function initializeApp() {
+            firebase.initializeApp(firebaseConfig);
+            db = firebase.database();
+
+            // Get DOM Elements
+            tableBody = document.getElementById('queue-table-body');
+            searchInput = document.getElementById('search-input');
+            filterButtons = document.getElementById('filter-buttons');
+            sortHeaders = document.querySelectorAll('.sortable');
+            
+            // Modals
+            appointmentModal = document.getElementById('appointment-modal');
+            appointmentForm = document.getElementById('appointment-form');
+            saveAppointmentBtn = document.getElementById('save-appointment-btn');
+            cancelAppointmentBtn = document.getElementById('cancel-appointment-btn');
+            newAppointmentBtn = document.getElementById('new-appointment-btn');
+            
+            editAppointmentModal = document.getElementById('edit-appointment-modal');
+            editAppointmentForm = document.getElementById('edit-appointment-form');
+            editCustomerNameInput = document.getElementById('edit-customer-name');
+            editMobileNumberInput = document.getElementById('edit-mobile-number');
+            updateAppointmentBtn = document.getElementById('update-appointment-btn');
+            cancelEditAppointmentBtn = document.getElementById('cancel-edit-appointment-btn');
+            
+            messageModal = document.getElementById('message-modal');
+            messageForm = document.getElementById('message-form');
+            messageRecipientName = document.getElementById('message-recipient-name');
+            messageText = document.getElementById('message-text');
+            sendMessageBtn = document.getElementById('send-message-btn');
+            cancelMessageBtn = document.getElementById('cancel-message-btn');
+            sendMessageBtnText = document.getElementById('send-message-btn-text');
+            sendMessageSpinner = document.getElementById('send-message-spinner');
+
+            // Attach Event Listeners
+            newAppointmentBtn.addEventListener('click', showAppointmentModal);
+            cancelAppointmentBtn.addEventListener('click', hideAppointmentModal);
+            saveAppointmentBtn.addEventListener('click', handleSaveAppointment);
+            
+            cancelEditAppointmentBtn.addEventListener('click', hideEditModal);
+            updateAppointmentBtn.addEventListener('click', handleUpdateAppointment);
+
+            cancelMessageBtn.addEventListener('click', hideMessageModal);
+            sendMessageBtn.addEventListener('click', handleSendMessage);
+            
+            searchInput.addEventListener('input', () => updateAndRender());
+            filterButtons.addEventListener('click', handleFilterClick);
+            sortHeaders.forEach(header => header.addEventListener('click', handleSortClick));
+
+            // Setup Priority Pickers
+            setupPriorityOptions('priority-selector', 'priority');
+            setupPriorityOptions('edit-priority-selector', 'edit-priority');
+
+
+            fetchCustomers();
+        }
+
+        // --- DATA & API ---
+        function fetchCustomers() {
+            const today = new Date().toISOString().slice(0, 10);
+            db.ref(`queues/${today}`).on('value', (snapshot) => {
+                const data = snapshot.val();
+                customers = data ? Object.keys(data).map(key => ({ key, ...data[key] })) : [];
+                updateAndRender();
+            });
+        }
+
+        async function addCustomer(name, mobile, priority) {
+            const today = new Date().toISOString().slice(0, 10);
+            const queueRef = db.ref(`queues/${today}`);
+
+            try {
+                const snapshot = await queueRef.orderByChild("tokenNumber").limitToLast(1).once("value");
+                let nextToken = 1;
+                if (snapshot.exists()) {
+                    snapshot.forEach((child) => {
+                        nextToken = child.val().tokenNumber + 1;
+                    });
+                }
+                
+                const newCustomerRef = queueRef.push();
+                await newCustomerRef.set({
+                    customerName: name,
+                    mobileNumber: mobile,
+                    tokenNumber: nextToken,
+                    status: 'Waiting', // Default status
+                    createdAt: firebase.database.ServerValue.TIMESTAMP,
+                    priority: priority || 0
+                });
+                showToast(`Token #${nextToken} created for ${name}.`);
+            } catch (error) {
+                console.error("Error adding customer:", error);
+                showToast("Failed to create appointment.", true);
+            }
+        }
+
+        async function updateCustomerStatus(customerKey, newStatus) {
+            const today = new Date().toISOString().slice(0, 10);
+            const updates = {
+                [`/queues/${today}/${customerKey}/status`]: newStatus
+            };
+            
+            // If setting to serving, update timestamp
+            if (newStatus === 'Serving') {
+                updates[`/queues/${today}/${customerKey}/servingAt`] = firebase.database.ServerValue.TIMESTAMP;
+            }
+            
+            try {
+                await db.ref().update(updates);
+                showToast(`Status updated to ${newStatus}.`);
+            } catch (error) {
+                console.error("Error updating status:", error);
+                showToast("Failed to update status.", true);
+            }
+        }
+
+        async function deleteCustomer(customerKey) {
+            const today = new Date().toISOString().slice(0, 10);
+            try {
+                await db.ref(`queues/${today}/${customerKey}`).remove();
+                showToast("Appointment deleted successfully.");
+                // The 'on' listener will automatically re-render the table
+            } catch (error) {
+                console.error("Error deleting customer:", error);
+                showToast("Failed to delete appointment.", true);
+            }
+        }
+
+        // --- RENDERING ---
+        function calculateWaitTimeAndPosition(allCustomers) {
+            const sortedWaiting = allCustomers
+                .filter(c => c.status === 'Waiting')
+                .sort((a, b) => a.tokenNumber - b.tokenNumber);
+
+            const servingCustomer = allCustomers.find(c => c.status === 'Serving');
+            let baseTime = Date.now();
+            let servingTimeLeft = 0;
+
+            if (servingCustomer && servingCustomer.servingAt) {
+                const elapsed = Date.now() - servingCustomer.servingAt;
+                servingTimeLeft = Math.max(0, AVG_SERVICE_TIME_MS - elapsed);
+                baseTime = Date.now() + servingTimeLeft;
+            }
+            
+            const updates = {};
+            const today = new Date().toISOString().slice(0, 10);
+            
+            sortedWaiting.forEach((customer, index) => {
+                const peopleAhead = index;
+                const eta = baseTime + (peopleAhead * AVG_SERVICE_TIME_MS);
+                updates[`/queues/${today}/${customer.key}/peopleAhead`] = peopleAhead;
+                updates[`/queues/${today}/${customer.key}/eta`] = eta;
+            });
+
+            if (Object.keys(updates).length > 0) {
+                db.ref().update(updates).catch(err => console.error("Error updating ETAs:", err));
+            }
+        }
+
+        function updateAndRender() {
+            // 1. Calculate ETAs first
+            calculateWaitTimeAndPosition(customers);
+
+            // 2. Filter
+            const searchTerm = searchInput.value.toLowerCase();
+            let filteredCustomers = customers.filter(c => {
+                const nameMatch = c.customerName.toLowerCase().includes(searchTerm);
+                const mobileMatch = c.mobileNumber.includes(searchTerm);
+                const statusMatch = currentFilter === 'all' || c.status.toLowerCase() === currentFilter;
+                return (nameMatch || mobileMatch) && statusMatch;
+            });
+            
+            // 3. Sort
+            filteredCustomers.sort((a, b) => {
+                const valA = a[currentSort.key];
+                const valB = b[currentSort.key];
+                let comparison = 0;
+                if (valA > valB) comparison = 1;
+                else if (valA < valB) comparison = -1;
+                return currentSort.order === 'desc' ? comparison * -1 : comparison;
+            });
+
+            // 4. Render
+            renderQueueTable(filteredCustomers);
+        }
+
+        function renderQueueTable(customersToRender) {
+            tableBody.innerHTML = ''; // Clear existing rows
+            
+            // Stop and clear all previous countdowns
+            Object.values(countdownIntervals).forEach(interval => clearInterval(interval));
+            countdownIntervals = {};
+
+            if (customersToRender.length === 0) {
+                tableBody.innerHTML = `<tr><td colspan="5" class="text-center p-4 text-gray-500">No appointments found.</td></tr>`;
+                return;
+            }
+
+            customersToRender.forEach(c => {
+                let rowClass = '';
+                if (c.status && typeof c.status === 'string') {
+                     switch (c.status.toLowerCase()) {
+                        case 'serving': rowClass = 'serving'; break;
+                        case 'completed': rowClass = 'completed'; break;
+                        case 'cancelled': rowClass = 'cancelled'; break;
+                        case 'missed': rowClass = 'missed'; break;
+                    }
+                }
+               
+                const row = document.createElement('tr');
+                row.className = `${rowClass} transition-colors duration-300`;
+                row.dataset.key = c.key;
+                
+                let statusHtml;
+                const etaCellId = `eta-${c.key}`;
+                
+                if (c.status === 'Waiting' && c.eta) {
+                    statusHtml = `<div class="font-semibold text-gray-800">Waiting</div>
+                                  <div id="${etaCellId}" class="text-sm text-gray-500">Calculating...</div>`;
+                    const updateCountdown = () => {
+                        const etaCell = document.getElementById(etaCellId);
+                        if (etaCell) {
+                            const timeLeft = c.eta - Date.now();
+                            etaCell.textContent = timeLeft > 0 ? `ETA: ${formatTime(timeLeft)}` : 'Due now';
+                        } else {
+                            clearInterval(countdownIntervals[c.key]);
+                        }
+                    };
+                    updateCountdown();
+                    countdownIntervals[c.key] = window.setInterval(updateCountdown, 1000);
+                } else {
+                    statusHtml = `<span class="font-semibold">${escapeHtml(c.status)}</span>`;
+                }
+
+                row.innerHTML = `
+                    <td class="p-3">
+                        <div class="font-bold text-gray-800 flex items-center gap-2">${getPriorityDisplay(c.priority)} ${escapeHtml(c.customerName)}</div>
+                    </td>
+                    <td class="p-3 text-lg font-bold text-indigo-600">${c.tokenNumber}</td>
+                    <td class="p-3">${statusHtml}</td>
+                    <td class="p-3 text-gray-600">${escapeHtml(c.mobileNumber)}</td>
+                    <td class="p-3">
+                        <div class="flex flex-wrap gap-2">
+                            ${c.status === 'Waiting' ? `<button class="action-btn-serve text-xs bg-blue-500 text-white px-2 py-1 rounded hover:bg-blue-600" data-key="${c.key}">Serve</button>` : ''}
+                            ${c.status === 'Serving' ? `<button class="action-btn-complete text-xs bg-green-500 text-white px-2 py-1 rounded hover:bg-green-600" data-key="${c.key}">Complete</button>` : ''}
+                            ${c.status === 'Waiting' || c.status === 'Serving' ? `<button class="action-btn-missed text-xs bg-yellow-500 text-white px-2 py-1 rounded hover:bg-yellow-600" data-key="${c.key}">Missed</button>` : ''}
+                            ${c.status !== 'Completed' && c.status !== 'Cancelled' ? `<button class="action-btn-cancel text-xs bg-orange-500 text-white px-2 py-1 rounded hover:bg-orange-600" data-key="${c.key}">Cancel</button>` : ''}
+                            ${c.status !== 'Completed' && c.status !== 'Cancelled' ? `<button class="action-btn-edit text-xs bg-gray-500 text-white px-2 py-1 rounded hover:bg-gray-600" data-key="${c.key}">Edit</button>` : ''}
+                            ${c.status !== 'Completed' && c.status !== 'Cancelled' ? `<button class="action-btn-delete text-xs bg-red-600 text-white px-2 py-1 rounded hover:bg-red-700" data-key="${c.key}">Delete</button>` : ''}
+                            <button class="action-btn-message text-xs bg-indigo-500 text-white px-2 py-1 rounded hover:bg-indigo-600" data-key="${c.key}">Message</button>
+                        </div>
+                    </td>
+                `;
+                tableBody.appendChild(row);
+            });
+
+            tableBody.addEventListener('click', handleTableActions);
+        }
+
+        // --- EVENT HANDLERS ---
+        function handleTableActions(e) {
+            const target = e.target;
+            const key = target.dataset.key;
+            if (!key) return;
+
+            if (target.classList.contains('action-btn-serve')) updateCustomerStatus(key, 'Serving');
+            else if (target.classList.contains('action-btn-complete')) updateCustomerStatus(key, 'Completed');
+            else if (target.classList.contains('action-btn-missed')) updateCustomerStatus(key, 'Missed');
+            else if (target.classList.contains('action-btn-cancel')) updateCustomerStatus(key, 'Cancelled');
+            else if (target.classList.contains('action-btn-delete')) handleDeleteCustomer(key);
+            else if (target.classList.contains('action-btn-edit')) showEditModal(key);
+            else if (target.classList.contains('action-btn-message')) showMessageModal(key);
+        }
+
+        function handleDeleteCustomer(key) {
+            if (confirm("Are you sure you want to delete this appointment? This action cannot be undone.")) {
+                deleteCustomer(key);
+            }
+        }
+
+        function handleFilterClick(e) {
+            const target = e.target;
+            if (target.tagName === 'BUTTON') {
+                document.querySelectorAll('#filter-buttons .filter-btn').forEach(btn => btn.classList.remove('active'));
+                target.classList.add('active');
+                currentFilter = target.dataset.filter;
+                updateAndRender();
+            }
+        }
+
+        function handleSortClick(e) {
+            const target = e.currentTarget;
+            const sortKey = target.dataset.sort;
+
+            if (currentSort.key === sortKey) {
+                currentSort.order = currentSort.order === 'asc' ? 'desc' : 'asc';
+            } else {
+                currentSort.key = sortKey;
+                currentSort.order = 'asc';
+            }
+
+            sortHeaders.forEach(header => {
+                header.classList.remove('sort-asc', 'sort-desc');
+                if (header.dataset.sort === currentSort.key) {
+                    header.classList.add(currentSort.order === 'asc' ? 'sort-asc' : 'sort-desc');
+                }
+            });
+
+            updateAndRender();
+        }
+
+        async function handleSaveAppointment(e) {
+            e.preventDefault();
+            const customerNameInput = document.getElementById('customer-name');
+            const mobileNumberInput = document.getElementById('mobile-number');
+            const priorityInput = document.querySelector('#priority-selector input[name="priority"]:checked');
+
+            const name = customerNameInput.value.trim();
+            const mobile = mobileNumberInput.value.trim();
+            const priority = priorityInput ? parseInt(priorityInput.value) : 0;
+
+            if (name && mobile) {
+                await addCustomer(name, mobile, priority);
+                hideAppointmentModal();
+            } else {
+                showToast("Please fill in all fields.", true);
+            }
+        }
+
+        async function handleUpdateAppointment(e) {
+            e.preventDefault();
+            if (!selectedCustomerKeyForEdit) return;
+
+            const name = editCustomerNameInput.value.trim();
+            const mobile = editMobileNumberInput.value.trim();
+            const priorityInput = document.querySelector('#edit-priority-selector input[name="edit-priority"]:checked');
+            const priority = priorityInput ? parseInt(priorityInput.value) : 0;
+
+            if (name && mobile) {
+                const today = new Date().toISOString().slice(0, 10);
+                const updates = {
+                    [`/queues/${today}/${selectedCustomerKeyForEdit}/customerName`]: name,
+                    [`/queues/${today}/${selectedCustomerKeyForEdit}/mobileNumber`]: mobile,
+                    [`/queues/${today}/${selectedCustomerKeyForEdit}/priority`]: priority,
+                };
+                try {
+                    await db.ref().update(updates);
+                    showToast("Appointment updated successfully.");
+                    hideEditModal();
+                } catch (error) {
+                    console.error("Error updating appointment:", error);
+                    showToast("Failed to update appointment.", true);
+                }
+            } else {
+                showToast("Please fill in all fields.", true);
+            }
+        }
+
+        async function handleSendMessage(e) {
+            e.preventDefault();
+            if (!selectedCustomerKeyForMessage) return;
+
+            const message = messageText.value.trim();
+            if (!message) {
+                showToast("Message cannot be empty.", true);
+                return;
+            }
+            
+            sendMessageBtn.disabled = true;
+            sendMessageBtnText.classList.add('hidden');
+            sendMessageSpinner.classList.remove('hidden');
+
+            try {
+                const today = new Date().toISOString().slice(0, 10);
+                const updates = {
+                    [`/queues/${today}/${selectedCustomerKeyForMessage}/message`]: {
+                        text: message,
+                        timestamp: firebase.database.ServerValue.TIMESTAMP
+                    }
+                };
+
+                await db.ref().update(updates);
+                showToast("Message sent successfully!");
+                hideMessageModal();
+            } catch (error) {
+                console.error("Error sending message:", error);
+                showToast("Failed to send message.", true);
+            } finally {
+                sendMessageBtn.disabled = false;
+                sendMessageBtnText.classList.remove('hidden');
+                sendMessageSpinner.classList.add('hidden');
+            }
+        }
+
+        // --- MODAL VISIBILITY ---
+        function showAppointmentModal() {
+            appointmentForm.reset();
+            // Reset priority visual state
+            document.querySelectorAll('#priority-selector label').forEach(l => l.classList.remove('selected'));
+            const radios = document.querySelectorAll('#priority-selector input[type="radio"]');
+            radios.forEach((radio) => radio.checked = false);
+            appointmentModal.classList.remove('hidden');
+        }
+
+        function hideAppointmentModal() {
+            appointmentModal.classList.add('hidden');
+        }
+
+        function showEditModal(key) {
+            const customer = customers.find(c => c.key === key);
+            if (customer) {
+                selectedCustomerKeyForEdit = key;
+                editCustomerNameInput.value = customer.customerName;
+                editMobileNumberInput.value = customer.mobileNumber;
+
+                // Set priority
+                const priorityRadios = document.querySelectorAll('#edit-priority-selector input[name="edit-priority"]');
+                let radioToCheck = null;
+                priorityRadios.forEach((radio) => {
+                    const isMatch = parseInt(radio.value) === customer.priority;
+                    radio.checked = isMatch;
+                    if (isMatch) radioToCheck = radio;
+                });
+
+                // Trigger change on one radio to update all visuals for that group
+                if(radioToCheck) {
+                     const labels = document.querySelectorAll('#edit-priority-selector label.priority-option');
+                     labels.forEach(label => {
+                        const input = label.querySelector('input');
+                        if (input && input.checked) {
+                            label.classList.add('selected');
+                        } else {
+                            label.classList.remove('selected');
+                        }
+                    });
+                } else {
+                    document.querySelectorAll('#edit-priority-selector label.priority-option').forEach(l => l.classList.remove('selected'));
+                }
+
+                editAppointmentModal.classList.remove('hidden');
+            }
+        }
+
+        function hideEditModal() {
+            selectedCustomerKeyForEdit = null;
+            editAppointmentModal.classList.add('hidden');
+        }
+
+        function showMessageModal(key) {
+            const customer = customers.find(c => c.key === key);
+            if (customer) {
+                selectedCustomerKeyForMessage = key;
+                messageRecipientName.textContent = customer.customerName;
+                messageText.value = '';
+                messageModal.classList.remove('hidden');
+                messageText.focus();
+            }
+        }
+
+        function hideMessageModal() {
+            selectedCustomerKeyForMessage = null;
+            messageModal.classList.add('hidden');
+        }
+    </script>
+<script type="module" src="/index.tsx"></script>
+
+
+<script src="./script.js"></script></body></html>
